@@ -1,0 +1,39 @@
+Add-Type -AssemblyName PresentationFramework
+
+$ns        = "root\HP\InstrumentedBIOS"
+$settingName = "Battery Health Manager"
+$capValue    = "Maximize Battery Health Management"
+$normalValue = "Let HP Manage My Battery Health"
+$noPassword  = "<utf-8/>"   # HP's way of saying "no BIOS password"
+
+function Set-BatteryMode($value) {
+    $iface = Get-CimInstance -Namespace $ns -ClassName HP_BIOSSettingInterface
+    Invoke-CimMethod -InputObject $iface -MethodName SetBIOSSetting -Arguments @{
+        Name = $settingName; Value = $value; Password = $noPassword
+    } | Out-Null
+}
+
+function Plugged {
+    (Get-CimInstance Win32_Battery | Select-Object -First 1).BatteryStatus -ne 1
+}
+
+$wasPlugged = Plugged
+
+while ($true) {
+    $plugged = Plugged
+
+    if ($plugged -and -not $wasPlugged) {
+        $ans = [System.Windows.MessageBox]::Show(
+            "Do you want to cap charging at 80%?",
+            "Battery limit", "YesNo", "Question")
+
+        if ($ans -eq "Yes") {
+            Set-BatteryMode $capValue
+            while (Plugged) { Start-Sleep -Seconds 5 }
+            Set-BatteryMode $normalValue
+        }
+    }
+
+    $wasPlugged = Plugged
+    Start-Sleep -Seconds 5
+}
